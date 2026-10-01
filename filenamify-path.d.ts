@@ -3,7 +3,7 @@ import {type Options} from './filenamify.js';
 /**
 Convert the filename in a path to a valid filename and return the augmented path.
 
-The path is not resolved against the current working directory, so a relative path in gives a relative path out.
+The output path stays relative if the input is relative. Parent directories are normalized using the platform's path rules, and only the final component is sanitized. For example, `filenamifyPath('dir/..')` returns `dir/!` on POSIX and `dir\!` on Windows. If the platform's path parser recognizes the input as a root with no basename, the filename is added inside that root.
 
 @example
 ```

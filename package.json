@@ -22,7 +22,7 @@
 		"node": ">=22"
 	},
 	"scripts": {
-		"test": "xo && node --test"
+		"test": "xo && node --test && nz"
 	},
 	"files": [
 		"index.js",
@@ -49,6 +49,8 @@
 		"filename-reserved-regex": "^4.0.1"
 	},
 	"devDependencies": {
+		"nz": "^0.1.1",
+		"typescript": "^6.0.3",
 		"xo": "^5.0.1"
 	}
 }

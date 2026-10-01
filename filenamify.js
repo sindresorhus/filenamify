@@ -12,21 +12,25 @@ const reWindowsReservedName = windowsReservedNameRegex();
 
 // Remove all problematic characters except zero-width joiner (\u200D) needed for emoji.
 // The two trailing noncharacters are stripped explicitly; U+FFFC and U+FFFD are
-// deliberately left alone, as both are printable and legal in a filename.
-// An unpaired surrogate has no UTF-8 encoding, so it can never be part of a real filename.
-// The lookarounds match only an *unpaired* surrogate, so well-formed pairs (astral characters) survive.
-const reUnsafeChars = /[\p{Control}\p{Format}\p{Line_Separator}\p{Paragraph_Separator}\u{FFFE}\u{FFFF}]|(?<![\u{D800}-\u{DBFF}])[\u{DC00}-\u{DFFF}]|[\u{D800}-\u{DBFF}](?![\u{DC00}-\u{DFFF}])/gv;
-// Derived from the same pattern so the two cannot drift apart.
-const reUnsafeCharsTest = new RegExp(reUnsafeChars.source, 'v');
-const isZeroWidthJoiner = char => char === '\u{200D}';
+// deliberately left alone, as both are printable and legal in a filename. The
+// unassigned code points U+FFF0-U+FFF8 below them are left alone for the same
+// reason, consistent with U+FDD0-U+FDEF which were never stripped.
+const reUnsafeCharacter = /[[\p{Control}\p{Format}\p{Line_Separator}\p{Paragraph_Separator}\u{FFFE}\u{FFFF}]--\u{200D}]/v;
+// Use the same pattern for validation and replacement.
+const reUnsafeCharacters = new RegExp(reUnsafeCharacter.source, 'gv');
+
+// An unpaired surrogate has no UTF-8 encoding, so it can never be part of a real
+// filename. The `v` flag treats a well-formed pair as a single code point, so
+// this pattern matches only unpaired surrogates.
+const reUnpairedSurrogate = /\p{Surrogate}/gv;
 const reRepeatedReservedCharacters = /(?<reserved>[\u{0}-\u{1F}"*\/:<>?\\\|]){2,}/gv; // eslint-disable-line no-control-regex, regexp/no-control-character
 
 // For validating replacement string - only truly reserved characters, not trailing spaces/periods
 const reReplacementReservedCharacters = /[\u{0}-\u{1F}"*\/:<>?\\\|]/v; // eslint-disable-line no-control-regex, regexp/no-control-character
 
 // Normalize various Unicode whitespace characters to regular space
-// This is `\s` minus the plain space, the line/paragraph separators (handled as
-// control characters), and the BOM, so that regular spaces are left untouched.
+// This is `\s` minus the plain space, the line/paragraph separators (replaced by
+// the unsafe-character pass) and the BOM, so regular spaces are left untouched.
 const reUnicodeWhitespace = /[\t\n\v\f\r\u{A0}\u{1680}\u{2000}-\u{200A}\u{202F}\u{205F}\u{3000}]+/gv;
 
 // Every grapheme cluster in pure ASCII is a single code unit except CR LF, which
@@ -71,41 +75,45 @@ function ensureNonWindowsReservedName(filename, replacement) {
 	const base = extensionIndex === -1 ? filename : filename.slice(0, extensionIndex);
 	const baseWithoutTrailingSpaces = base.replace(reTrailingSpaces, '');
 	const extension = extensionIndex === -1 ? '' : filename.slice(extensionIndex);
-	const candidate = (baseWithoutTrailingSpaces + replacement + extension).replace(reTrailingDotsAndSpaces, '');
+	const candidate = (baseWithoutTrailingSpaces + replacement + extension).replace(reTrailingDotsAndSpaces, '').normalize('NFC');
 
 	return reWindowsReservedName.test(candidate)
 		? baseWithoutTrailingSpaces + '!' + extension
 		: candidate;
 }
 
-export default function filenamify(string, options) {
+export default function filenamify(string, options = {}) {
 	if (typeof string !== 'string') {
 		throw new TypeError('Expected a string');
 	}
 
-	// A default parameter only covers `undefined`, so `null` still needs handling here.
-	options ??= {};
+	// Only omitted options or `undefined` select the default options object.
+	if (typeof options !== 'object' || options === null) {
+		throw new TypeError('Expected an options object');
+	}
 
-	const replacement = options.replacement ?? '!';
-
-	if (typeof replacement !== 'string') {
+	const {replacement: requestedReplacement = '!', maxLength = MAX_FILENAME_LENGTH} = options;
+	if (typeof requestedReplacement !== 'string') {
 		throw new TypeError('The `replacement` option must be of type string');
 	}
 
-	const allowedLength = options.maxLength ?? MAX_FILENAME_LENGTH;
-	if (!Number.isSafeInteger(allowedLength) || allowedLength < 0) {
-		throw new TypeError('The `maxLength` option must be a non-negative integer');
+	if (!Number.isSafeInteger(maxLength) || maxLength < 0) {
+		throw new TypeError('The `maxLength` option must be a non-negative safe integer');
 	}
 
-	const hasReservedChars = reReplacementReservedCharacters.test(replacement);
-	const hasUnsafeChars = [...replacement].some(char => reUnsafeCharsTest.test(char) && !isZeroWidthJoiner(char));
-
-	if (hasReservedChars || hasUnsafeChars) {
+	// An ill-formed replacement would smuggle an unpaired surrogate into the output.
+	if (reReplacementReservedCharacters.test(requestedReplacement)
+		|| reUnsafeCharacter.test(requestedReplacement)
+		|| !requestedReplacement.isWellFormed()) {
 		throw new Error('Replacement string cannot contain reserved filename characters');
 	}
 
-	// Normalize to NFC first to stabilize byte representation and length calculations across platforms.
-	string = string.normalize('NFC');
+	const replacement = requestedReplacement.replaceAll(reUnicodeWhitespace, ' ').normalize('NFC');
+
+	// Only scan ill-formed strings, before deleting characters could join two unpaired surrogates.
+	if (!string.isWellFormed()) {
+		string = string.replaceAll(reUnpairedSurrogate, () => replacement);
+	}
 
 	// Normalize Unicode whitespace to single spaces
 	string = string.replaceAll(reUnicodeWhitespace, ' ');
@@ -120,36 +128,32 @@ export default function filenamify(string, options) {
 
 	string = string.replace(reRelativePath, () => replacement);
 	string = string.replace(filenameReservedRegex(), () => replacement);
-	string = string.replaceAll(reUnsafeChars, char => isZeroWidthJoiner(char) ? char : replacement);
+	string = string.replaceAll(reUnsafeCharacters, () => replacement);
 
-	// Trim trailing spaces and periods again (in case replacement created new ones)
-	string = string.replace(reTrailingDotsAndSpaces, '');
+	// Strip leading spaces and trim the end again, since replacements can create spaces and dots.
+	string = string.trimStart().replace(reTrailingDotsAndSpaces, '');
+
+	// Normalize to NFC before measuring length. Replacing or deleting characters can create new compositions.
+	string = string.normalize('NFC');
 
 	// Truncate before Windows reserved name check (truncation can create reserved names)
-	string = truncateFilename(string, allowedLength);
+	string = truncateFilename(string, maxLength);
 
 	// Strip trailing spaces/periods after truncation (truncation can create them)
 	string = string.replace(reTrailingDotsAndSpaces, '');
 
 	// Fall back only once truncation is done, since truncating can empty the name.
 	// An empty name is not a filename: it resolves to the directory itself.
-	if (string.length === 0) {
-		// Use the replacement with trailing spaces/periods stripped, truncating it
-		// too so that `maxLength` is still honored wherever the budget allows.
-		string = truncateFilename(replacement.replace(reTrailingDotsAndSpaces, ''), allowedLength);
-		// Truncation can cut right after a space or period, so strip once more.
-		string = string.replace(reTrailingDotsAndSpaces, '');
-		// If still empty and replacement wasn't explicitly empty, use '!' as fallback
-		if (string.length === 0 && replacement.length > 0) {
-			string = '!';
-		}
+	if (string.length === 0 && replacement.length > 0) {
+		// Remove leading spaces before applying the budget, then strip trailing dots and spaces.
+		const fallback = truncateByGraphemeBudget(replacement.trimStart(), maxLength);
+		// A replacement that leaves nothing usable falls back to '!'.
+		string = fallback.replace(reTrailingDotsAndSpaces, '') || '!';
 	}
 
 	// Check for Windows reserved names after truncation and stripping
 	// Windows compatibility takes precedence over maxLength, so the result may exceed it
-	string = ensureNonWindowsReservedName(string, replacement);
-
-	return string;
+	return ensureNonWindowsReservedName(string, replacement);
 }
 
 function truncateByGraphemeBudget(input, budget) {
