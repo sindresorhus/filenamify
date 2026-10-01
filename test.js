@@ -596,3 +596,52 @@ test('ASCII truncation takes a fast path that matches segmentation', () => {
 	assert.equal(filenamify(`${'a'.repeat(150)}😀`, {maxLength: 100}), 'a'.repeat(100));
 	assert.equal(filenamify(`é${'a'.repeat(150)}`, {maxLength: 100}), 'éa'.repeat(1) + 'a'.repeat(98));
 });
+// The characters Windows rejects anywhere in a filename.
+const reWindowsReservedCharacter = /["*\/:<>?\\\|]/v;
+
+test('the truncated fallback has no trailing dot or space', () => {
+	// Truncating the fallback can cut right after a space or period, which would
+	// leave a name Windows rejects. Strip again after truncating.
+	assert.equal(filenamify('...', {replacement: 'ab cd', maxLength: 3}), 'ab');
+	assert.equal(filenamify('.', {replacement: 'ab cd', maxLength: 3}), 'ab');
+	assert.equal(filenamify('.', {replacement: 'x y', maxLength: 2}), 'x');
+	assert.equal(filenamify('.', {replacement: 'a b', maxLength: 2}), 'a');
+	assert.equal(filenamify('.', {replacement: 'ab.', maxLength: 3}), 'ab');
+	assert.equal(filenamify('.', {replacement: 'a.b.c', maxLength: 4}), 'a..c');
+	assert.equal(filenamify('.', {replacement: 'a b c', maxLength: 4}), 'a b');
+
+	// A replacement that is nothing but spaces and periods still falls back to '!'.
+	assert.equal(filenamify('.', {replacement: '. .', maxLength: 3}), '!');
+	assert.equal(filenamify('.', {replacement: ' . ', maxLength: 3}), '!');
+
+	// Nothing but the fallback is ever affected; ordinary names still get stripped.
+	assert.equal(filenamify('foo <bar ', {maxLength: 3}), 'foo');
+	assert.equal(filenamify('foo<bar.', {replacement: 'ab cd', maxLength: 5}), 'fooab');
+});
+
+test('sanitizing an already-sanitized name is a no-op', () => {
+	// Idempotent whenever the reserved-name suffix fits within `maxLength`.
+	assert.equal(filenamify(filenamify('AUX', {replacement: 'xx'}), {replacement: 'xx'}), 'AUXxx');
+	assert.equal(filenamify(filenamify('con..COM1', {replacement: 'xx'}), {replacement: 'xx'}), 'conxx..COM1');
+	assert.equal(filenamify(filenamify('con.txt.txt')), 'con!.txt.txt');
+	assert.equal(filenamify(filenamify('AUX', {replacement: 'xx', maxLength: 5}), {replacement: 'xx', maxLength: 5}), 'AUXxx');
+	assert.equal(filenamify(filenamify('a/b‮c', {replacement: '🐴'}), {replacement: '🐴'}), 'a🐴b🐴c');
+
+	// Known limitation: when the suffix pushes the result past `maxLength`, the
+	// extra length is not visible to the truncation that already ran, so a second
+	// pass shortens it. It reaches a fixed point immediately after that.
+	const tight = {replacement: 'xx', maxLength: 4};
+	const once = filenamify('AUX', tight);
+	const twice = filenamify(once, tight);
+	const thrice = filenamify(twice, tight);
+
+	assert.equal(once, 'AUXxx');
+	assert.equal(twice, 'AUXx');
+	assert.equal(thrice, twice);
+
+	// The result is a valid filename at every step.
+	assert.doesNotMatch(once, /^[ .]*$/v);
+	assert.doesNotMatch(twice, /^[ .]*$/v);
+	assert.doesNotMatch(once, reWindowsReservedCharacter);
+	assert.doesNotMatch(twice, reWindowsReservedCharacter);
+});

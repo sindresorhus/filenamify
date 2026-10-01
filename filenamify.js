@@ -137,6 +137,8 @@ export default function filenamify(string, options) {
 		// Use the replacement with trailing spaces/periods stripped, truncating it
 		// too so that `maxLength` is still honored wherever the budget allows.
 		string = truncateFilename(replacement.replace(reTrailingDotsAndSpaces, ''), allowedLength);
+		// Truncation can cut right after a space or period, so strip once more.
+		string = string.replace(reTrailingDotsAndSpaces, '');
 		// If still empty and replacement wasn't explicitly empty, use '!' as fallback
 		if (string.length === 0 && replacement.length > 0) {
 			string = '!';

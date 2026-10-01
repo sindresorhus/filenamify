@@ -71,6 +71,8 @@ Only the base of the filename is truncated, preserving the extension. If the ext
 
 The result may also exceed `maxLength` by one character when a suffix is needed to avoid a Windows reserved name, or when the whole name was truncated away and replaced with the single-character fallback.
 
+Running the result back through `filenamify` with the same options is a no-op, except in the first case: the suffix is added after truncation has already run, so a second pass shortens the extra characters. It reaches a fixed point from then on.
+
 Must be a non-negative integer. Any other value throws a `TypeError`.
 
 Truncation is grapheme-aware and will not split Unicode characters (surrogate pairs or extended grapheme clusters). If the remaining budget (after accounting for the extension) is smaller than a whole grapheme, the base filename may be truncated to an empty string to avoid splitting.
