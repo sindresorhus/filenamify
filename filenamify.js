@@ -3,23 +3,25 @@ import filenameReservedRegex, {windowsReservedNameRegex} from 'filename-reserved
 // Doesn't make sense to have longer filenames
 const MAX_FILENAME_LENGTH = 100;
 
-const reRelativePath = /^\.+(\\|\/)|^\.+$/;
-const reTrailingDotsAndSpaces = /[. ]+$/;
-const reTrailingSpaces = / +$/;
+const reRelativePath = /^\.+[\/\\]|^\.+$/v;
+// The `^` alternative stops these two from being quadratic. Without it, an unanchored trailing
+// match like /[. ]+$/ is quadratic, because every start position rescans the whole run.
+const reTrailingDotsAndSpaces = /(?:^|(?<=[^ .]))[ .]+$/v;
+const reTrailingSpaces = /(?:^|(?<=[^ ])) +$/v;
 const reWindowsReservedName = windowsReservedNameRegex();
 
 // Remove all problematic characters except zero-width joiner (\u200D) needed for emoji
-const reControlChars = /[\p{Control}\p{Format}\p{Zl}\p{Zp}\uFFF0-\uFFFF]/gu;
-const reControlCharsTest = /[\p{Control}\p{Format}\p{Zl}\p{Zp}\uFFF0-\uFFFF]/u;
-const isZeroWidthJoiner = char => char === '\u200D';
-const reRepeatedReservedCharacters = /([<>:"/\\|?*\u0000-\u001F]){2,}/g; // eslint-disable-line no-control-regex
+const reControlChars = /[\p{Control}\p{Format}\p{Line_Separator}\p{Paragraph_Separator}\u{FFF0}-\u{FFFF}]/gv;
+const reControlCharsTest = /[\p{Control}\p{Format}\p{Line_Separator}\p{Paragraph_Separator}\u{FFF0}-\u{FFFF}]/v;
+const isZeroWidthJoiner = char => char === '\u{200D}';
+const reRepeatedReservedCharacters = /(?<reserved>[\u{0}-\u{1F}"*\/:<>?\\\|]){2,}/gv; // eslint-disable-line no-control-regex, regexp/no-control-character
 
 // For validating replacement string - only truly reserved characters, not trailing spaces/periods
-const reReplacementReservedCharacters = /[<>:"/\\|?*\u0000-\u001F]/; // eslint-disable-line no-control-regex
+const reReplacementReservedCharacters = /[\u{0}-\u{1F}"*\/:<>?\\\|]/v; // eslint-disable-line no-control-regex, regexp/no-control-character
 
 // Normalize various Unicode whitespace characters to regular space
 // Using specific characters instead of \s to avoid matching regular spaces
-const reUnicodeWhitespace = /[\t\n\r\u00A0\u1680\u2000-\u200A\u202F\u205F\u3000]+/g;
+const reUnicodeWhitespace = /[\t\n\r\u{A0}\u{1680}\u{2000}-\u{200A}\u{202F}\u{205F}\u{3000}]+/gv;
 
 let segmenter;
 function getSegmenter() {
@@ -86,7 +88,7 @@ export default function filenamify(string, options = {}) {
 	string = string.replaceAll(reUnicodeWhitespace, ' ');
 
 	if (replacement.length > 0) {
-		string = string.replaceAll(reRepeatedReservedCharacters, '$1');
+		string = string.replaceAll(reRepeatedReservedCharacters, '$<reserved>');
 	}
 
 	// Trim trailing spaces and periods (Windows rule) - do this BEFORE replacements

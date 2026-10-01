@@ -5,11 +5,7 @@
 	"license": "MIT",
 	"repository": "sindresorhus/filenamify",
 	"funding": "https://github.com/sponsors/sindresorhus",
-	"author": {
-		"name": "Sindre Sorhus",
-		"email": "sindresorhus@gmail.com",
-		"url": "https://sindresorhus.com"
-	},
+	"author": "Sindre Sorhus <sindresorhus@gmail.com> (https://sindresorhus.com)",
 	"type": "module",
 	"exports": {
 		".": {
@@ -23,18 +19,18 @@
 	},
 	"sideEffects": false,
 	"engines": {
-		"node": ">=20"
+		"node": ">=22"
 	},
 	"scripts": {
-		"test": "xo && ava"
+		"test": "xo && node --test"
 	},
 	"files": [
-		"filenamify-path.d.ts",
-		"filenamify-path.js",
-		"filenamify.d.ts",
-		"filenamify.js",
+		"index.js",
 		"index.d.ts",
-		"index.js"
+		"filenamify.js",
+		"filenamify.d.ts",
+		"filenamify-path.js",
+		"filenamify-path.d.ts"
 	],
 	"keywords": [
 		"filename",
@@ -53,7 +49,6 @@
 		"filename-reserved-regex": "^4.0.1"
 	},
 	"devDependencies": {
-		"ava": "^6.4.1",
-		"xo": "^1.2.2"
+		"xo": "^5.0.1"
 	}
 }
