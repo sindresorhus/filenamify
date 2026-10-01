@@ -385,3 +385,45 @@ test('lone surrogates', () => {
 	assert.throws(() => filenamify('a/b', {replacement: loneHigh}), {message: 'Replacement string cannot contain reserved filename characters'});
 	assert.throws(() => filenamify('a/b', {replacement: loneLow}), {message: 'Replacement string cannot contain reserved filename characters'});
 });
+
+test('U+FFFC and U+FFFD are legal in filenames', () => {
+	// The stripped range ran to the end of the block and swallowed the two
+	// printable characters in it, replacing them as if they were noncharacters.
+	assert.equal(filenamify('\u{FFFC}'), '\u{FFFC}');
+	assert.equal(filenamify('\u{FFFD}'), '\u{FFFD}');
+	assert.equal(filenamify('report\u{FFFD}final'), 'report\u{FFFD}final');
+	assert.equal(filenamify('\u{FFFC}.txt'), '\u{FFFC}.txt');
+
+	// The invisible interlinear annotation marks and the noncharacters stay stripped.
+	assert.equal(filenamify('\u{FFF9}'), '!');
+	assert.equal(filenamify('\u{FFFA}'), '!');
+	assert.equal(filenamify('\u{FFFB}'), '!');
+	assert.equal(filenamify('\u{FFFE}'), '!');
+	assert.equal(filenamify('\u{FFFF}'), '!');
+	assert.equal(filenamify('\u{FFFE}\u{FFFF}'), '!!');
+
+	// U+FDD0 is a noncharacter but sits outside the range, so it was never stripped.
+	assert.equal(filenamify('\u{FDD0}'), '\u{FDD0}');
+});
+
+test('vertical tab and form feed normalize like other whitespace', () => {
+	// TAB, LF and CR all normalize to a space. VT and FF are their exact peers in
+	// both `\s` and `\p{Control}`, but were missing from the whitespace class, so
+	// they fell through to the control-character pass and became the replacement.
+	assert.equal(filenamify('a\u{B}b'), 'a b');
+	assert.equal(filenamify('a\u{C}b'), 'a b');
+	assert.equal(filenamify('a\tb'), 'a b');
+	assert.equal(filenamify('a\nb'), 'a b');
+	assert.equal(filenamify('a\rb'), 'a b');
+	assert.equal(filenamify('a\u{B}b\u{C}c'), 'a b c');
+	assert.equal(filenamify('a\t\n\r\u{B}\u{C}b'), 'a b');
+
+	// They normalize to a plain space rather than being replaced.
+	assert.equal(filenamify('a\u{B}b', {replacement: '🐴'}), 'a b');
+	assert.equal(filenamify('a\u{B}\u{B}b', {replacement: '🐴'}), 'a b');
+
+	// Still just whitespace: they are collapsed and stripped like a normal space.
+	assert.equal(filenamify('a\u{B}'), 'a');
+	assert.equal(filenamify('a\u{B}', {replacement: ' '}), 'a');
+	assert.equal(filenamify('\u{B}', {replacement: ''}), '');
+});

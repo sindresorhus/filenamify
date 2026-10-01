@@ -11,10 +11,13 @@ const reTrailingSpaces = /(?:^|(?<=[^ ])) +$/v;
 const reWindowsReservedName = windowsReservedNameRegex();
 
 // Remove all problematic characters except zero-width joiner (\u200D) needed for emoji.
+// The two trailing noncharacters are stripped explicitly; U+FFFC and U+FFFD are
+// deliberately left alone, as both are printable and legal in a filename.
 // An unpaired surrogate has no UTF-8 encoding, so it can never be part of a real filename.
 // The lookarounds match only an *unpaired* surrogate, so well-formed pairs (astral characters) survive.
-const reUnsafeChars = /[\p{Control}\p{Format}\p{Line_Separator}\p{Paragraph_Separator}\u{FFF0}-\u{FFFF}]|(?<![\u{D800}-\u{DBFF}])[\u{DC00}-\u{DFFF}]|[\u{D800}-\u{DBFF}](?![\u{DC00}-\u{DFFF}])/gv;
-const reUnsafeCharsTest = /[\p{Control}\p{Format}\p{Line_Separator}\p{Paragraph_Separator}\u{FFF0}-\u{FFFF}]|(?<![\u{D800}-\u{DBFF}])[\u{DC00}-\u{DFFF}]|[\u{D800}-\u{DBFF}](?![\u{DC00}-\u{DFFF}])/v;
+const reUnsafeChars = /[\p{Control}\p{Format}\p{Line_Separator}\p{Paragraph_Separator}\u{FFFE}\u{FFFF}]|(?<![\u{D800}-\u{DBFF}])[\u{DC00}-\u{DFFF}]|[\u{D800}-\u{DBFF}](?![\u{DC00}-\u{DFFF}])/gv;
+// Derived from the same pattern so the two cannot drift apart.
+const reUnsafeCharsTest = new RegExp(reUnsafeChars.source, 'v');
 const isZeroWidthJoiner = char => char === '\u{200D}';
 const reRepeatedReservedCharacters = /(?<reserved>[\u{0}-\u{1F}"*\/:<>?\\\|]){2,}/gv; // eslint-disable-line no-control-regex, regexp/no-control-character
 
@@ -22,8 +25,9 @@ const reRepeatedReservedCharacters = /(?<reserved>[\u{0}-\u{1F}"*\/:<>?\\\|]){2,
 const reReplacementReservedCharacters = /[\u{0}-\u{1F}"*\/:<>?\\\|]/v; // eslint-disable-line no-control-regex, regexp/no-control-character
 
 // Normalize various Unicode whitespace characters to regular space
-// Using specific characters instead of \s to avoid matching regular spaces
-const reUnicodeWhitespace = /[\t\n\r\u{A0}\u{1680}\u{2000}-\u{200A}\u{202F}\u{205F}\u{3000}]+/gv;
+// This is `\s` minus the plain space, the line/paragraph separators (handled as
+// control characters), and the BOM, so that regular spaces are left untouched.
+const reUnicodeWhitespace = /[\t\n\v\f\r\u{A0}\u{1680}\u{2000}-\u{200A}\u{202F}\u{205F}\u{3000}]+/gv;
 
 let segmenter;
 function getSegmenter() {
