@@ -10,9 +10,11 @@ const reTrailingDotsAndSpaces = /(?:^|(?<=[^ .]))[ .]+$/v;
 const reTrailingSpaces = /(?:^|(?<=[^ ])) +$/v;
 const reWindowsReservedName = windowsReservedNameRegex();
 
-// Remove all problematic characters except zero-width joiner (\u200D) needed for emoji
-const reControlChars = /[\p{Control}\p{Format}\p{Line_Separator}\p{Paragraph_Separator}\u{FFF0}-\u{FFFF}]/gv;
-const reControlCharsTest = /[\p{Control}\p{Format}\p{Line_Separator}\p{Paragraph_Separator}\u{FFF0}-\u{FFFF}]/v;
+// Remove all problematic characters except zero-width joiner (\u200D) needed for emoji.
+// An unpaired surrogate has no UTF-8 encoding, so it can never be part of a real filename.
+// The lookarounds match only an *unpaired* surrogate, so well-formed pairs (astral characters) survive.
+const reUnsafeChars = /[\p{Control}\p{Format}\p{Line_Separator}\p{Paragraph_Separator}\u{FFF0}-\u{FFFF}]|(?<![\u{D800}-\u{DBFF}])[\u{DC00}-\u{DFFF}]|[\u{D800}-\u{DBFF}](?![\u{DC00}-\u{DFFF}])/gv;
+const reUnsafeCharsTest = /[\p{Control}\p{Format}\p{Line_Separator}\p{Paragraph_Separator}\u{FFF0}-\u{FFFF}]|(?<![\u{D800}-\u{DBFF}])[\u{DC00}-\u{DFFF}]|[\u{D800}-\u{DBFF}](?![\u{DC00}-\u{DFFF}])/v;
 const isZeroWidthJoiner = char => char === '\u{200D}';
 const reRepeatedReservedCharacters = /(?<reserved>[\u{0}-\u{1F}"*\/:<>?\\\|]){2,}/gv; // eslint-disable-line no-control-regex, regexp/no-control-character
 
@@ -75,9 +77,9 @@ export default function filenamify(string, options = {}) {
 	const replacement = options.replacement ?? '!';
 
 	const hasReservedChars = reReplacementReservedCharacters.test(replacement);
-	const hasControlChars = [...replacement].some(char => reControlCharsTest.test(char) && !isZeroWidthJoiner(char));
+	const hasUnsafeChars = [...replacement].some(char => reUnsafeCharsTest.test(char) && !isZeroWidthJoiner(char));
 
-	if (hasReservedChars || hasControlChars) {
+	if (hasReservedChars || hasUnsafeChars) {
 		throw new Error('Replacement string cannot contain reserved filename characters');
 	}
 
@@ -97,7 +99,7 @@ export default function filenamify(string, options = {}) {
 
 	string = string.replace(reRelativePath, () => replacement);
 	string = string.replace(filenameReservedRegex(), () => replacement);
-	string = string.replaceAll(reControlChars, char => isZeroWidthJoiner(char) ? char : replacement);
+	string = string.replaceAll(reUnsafeChars, char => isZeroWidthJoiner(char) ? char : replacement);
 
 	// Trim trailing spaces and periods again (in case replacement created new ones)
 	string = string.replace(reTrailingDotsAndSpaces, '');

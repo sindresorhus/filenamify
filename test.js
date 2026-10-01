@@ -364,3 +364,24 @@ test('trailing spaces and periods', () => {
 	assert.equal(filenamify('foo  bar'), 'foo  bar');
 	assert.equal(filenamify('foo...bar'), 'foo...bar');
 });
+
+test('lone surrogates', () => {
+	// An unpaired surrogate has no UTF-8 encoding, so it can never reach the filesystem.
+	const loneHigh = String.fromCodePoint(0xD8_00);
+	const loneLow = String.fromCodePoint(0xDC_00);
+
+	assert.equal(filenamify(`a${loneHigh}b`), 'a!b');
+	assert.equal(filenamify(`a${loneLow}b`), 'a!b');
+	assert.equal(filenamify(loneHigh), '!');
+	assert.equal(filenamify(loneLow), '!');
+	assert.ok(filenamify(`a${loneHigh}b`).isWellFormed());
+	assert.ok(filenamify(`${loneHigh}${loneHigh}`, {replacement: '🐴'}).isWellFormed());
+
+	// A well-formed pair is a real character and must survive untouched.
+	assert.equal(filenamify('a\u{1F600}b'), 'a\u{1F600}b');
+	assert.ok(filenamify('a\u{1F600}b').isWellFormed());
+
+	// Nor may a lone surrogate be smuggled back in through the replacement.
+	assert.throws(() => filenamify('a/b', {replacement: loneHigh}), {message: 'Replacement string cannot contain reserved filename characters'});
+	assert.throws(() => filenamify('a/b', {replacement: loneLow}), {message: 'Replacement string cannot contain reserved filename characters'});
+});
