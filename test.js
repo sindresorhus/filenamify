@@ -497,3 +497,66 @@ test('options may be omitted or null', () => {
 
 	assert.equal(filenamifyPath('foo:bar', null), filenamifyPath('foo:bar'));
 });
+
+test('truncating to nothing still yields a usable filename', () => {
+	// An empty name is not a filename: it resolves to the directory itself.
+	assert.equal(filenamify('hello', {maxLength: 0}), '!');
+	assert.equal(filenamify('hello world', {maxLength: 0}), '!');
+	assert.equal(filenamify('con', {maxLength: 0}), '!');
+	assert.equal(filenamify('', {maxLength: 0}), '!');
+	assert.equal(filenamify('///', {maxLength: 0}), '!');
+	assert.equal(filenamify('a'.repeat(200), {maxLength: 0}), '!');
+
+	// An explicitly empty replacement is the one case that still yields an empty name.
+	assert.equal(filenamify('hello', {maxLength: 0, replacement: ''}), '');
+	assert.equal(filenamify('hello', {maxLength: 0, replacement: ' '}), '!');
+	assert.equal(filenamify('hello', {maxLength: 0, replacement: '.'}), '!');
+
+	// A budget smaller than a whole grapheme empties the base but keeps the extension.
+	assert.equal(filenamify('😀.txt', {maxLength: 1}), '.txt');
+});
+
+test('replacement accepts only characters valid in a filename', () => {
+	// Format characters are rejected alongside the reserved set, not just the
+	// control characters the readme used to mention.
+	assert.throws(() => filenamify('x<y', {replacement: 'a​b'}), {message: 'Replacement string cannot contain reserved filename characters'});
+	assert.throws(() => filenamify('x<y', {replacement: 'a‌b'}), {message: 'Replacement string cannot contain reserved filename characters'});
+	assert.throws(() => filenamify('x<y', {replacement: 'a\u{61C}b'}), {message: 'Replacement string cannot contain reserved filename characters'});
+	assert.throws(() => filenamify('x<y', {replacement: 'a\u{AD}b'}), {message: 'Replacement string cannot contain reserved filename characters'});
+	assert.throws(() => filenamify('x<y', {replacement: 'a\u{FEFF}b'}), {message: 'Replacement string cannot contain reserved filename characters'});
+	assert.throws(() => filenamify('x<y', {replacement: 'a\u{202E}b'}), {message: 'Replacement string cannot contain reserved filename characters'});
+
+	// The zero-width joiner is the one format character that is allowed.
+	assert.equal(filenamify('x<y', {replacement: '‍'}), 'x‍y');
+	assert.equal(filenamify('a👨‍👩‍👧‍👦b'), 'a👨‍👩‍👧‍👦b');
+
+	// The replacement is used whenever it yields a non-reserved name.
+	assert.equal(filenamify('CON', {replacement: '🐴'}), 'CON🐴');
+	assert.equal(filenamify('CON', {replacement: 'xx'}), 'CONxx');
+
+	// `!` is only the fallback for a replacement that cannot break the reserved name.
+	assert.equal(filenamify('CON', {replacement: ''}), 'CON!');
+	assert.equal(filenamify('CON', {replacement: ' '}), 'CON!');
+	assert.equal(filenamify('CON', {replacement: '.'}), 'CON!');
+});
+
+test('the fallback name is truncated to maxLength too', () => {
+	// When truncation empties the name the replacement is used, still truncated
+	// so that `maxLength` is honored wherever the budget allows.
+	assert.equal(filenamify('  x', {maxLength: 1, replacement: 'abc'}), 'a');
+	assert.equal(filenamify('...', {replacement: 'xx', maxLength: 1}), 'x');
+	assert.equal(filenamify('...', {maxLength: 3, replacement: 'abcdef'}), 'abc');
+
+	// When not even the first grapheme fits, the single '!' is used, which is the
+	// one case that necessarily exceeds the budget.
+	assert.equal(filenamify('...', {replacement: '🐴', maxLength: 1}), '!');
+	assert.equal(filenamify('hello', {maxLength: 0, replacement: 'a-long-replacement'}), '!');
+
+	// The fallback itself is still stripped of trailing dots and spaces.
+	assert.equal(filenamify('hello', {maxLength: 0, replacement: 'abc. '}), '!');
+	assert.equal(filenamify('hello', {maxLength: 0, replacement: '...'}), '!');
+	assert.equal(filenamify('hello', {maxLength: 0, replacement: ' '.repeat(3)}), '!');
+
+	// An explicitly empty replacement still yields an empty name.
+	assert.equal(filenamify('hello', {maxLength: 0, replacement: ''}), '');
+});

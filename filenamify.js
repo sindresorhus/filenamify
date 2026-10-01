@@ -120,20 +120,23 @@ export default function filenamify(string, options) {
 	// Trim trailing spaces and periods again (in case replacement created new ones)
 	string = string.replace(reTrailingDotsAndSpaces, '');
 
-	// If the string is now empty, use replacement with trailing spaces/periods stripped
-	if (string.length === 0) {
-		string = replacement.replace(reTrailingDotsAndSpaces, '');
-		// If still empty and replacement wasn't explicitly empty, use '!' as fallback
-		if (string.length === 0 && replacement.length > 0) {
-			string = '!';
-		}
-	}
-
 	// Truncate before Windows reserved name check (truncation can create reserved names)
 	string = truncateFilename(string, allowedLength);
 
 	// Strip trailing spaces/periods after truncation (truncation can create them)
 	string = string.replace(reTrailingDotsAndSpaces, '');
+
+	// Fall back only once truncation is done, since truncating can empty the name.
+	// An empty name is not a filename: it resolves to the directory itself.
+	if (string.length === 0) {
+		// Use the replacement with trailing spaces/periods stripped, truncating it
+		// too so that `maxLength` is still honored wherever the budget allows.
+		string = truncateFilename(replacement.replace(reTrailingDotsAndSpaces, ''), allowedLength);
+		// If still empty and replacement wasn't explicitly empty, use '!' as fallback
+		if (string.length === 0 && replacement.length > 0) {
+			string = '!';
+		}
+	}
 
 	// Check for Windows reserved names after truncation and stripping
 	// Windows compatibility takes precedence over maxLength, so the result may exceed it

@@ -54,9 +54,11 @@ Default: `'!'`
 
 String to use as replacement for reserved filename characters.
 
-Cannot contain: `<` `>` `:` `"` `/` `\` `|` `?` `*` or control characters.
+Cannot contain: `<` `>` `:` `"` `/` `\` `|` `?` `*`, control characters, Unicode format characters (zero-width space, bidirectional marks, and the like), or unpaired surrogates.
 
-If the replacement would leave the result as a Windows reserved name, `!` is used instead.
+The zero-width joiner (U+200D) is the one format character allowed, as emoji sequences depend on it.
+
+If the replacement would still leave the result as a Windows reserved name, `!` is used instead.
 
 ##### maxLength
 
@@ -67,7 +69,7 @@ Truncate the filename to the given length.
 
 Only the base of the filename is truncated, preserving the extension. If the extension itself is longer than `maxLength`, you will get a string that is longer than `maxLength`, so you need to check for that if you allow arbitrary extensions.
 
-The result may also exceed `maxLength` when a suffix is needed to avoid a Windows reserved name.
+The result may also exceed `maxLength` by one character when a suffix is needed to avoid a Windows reserved name, or when the whole name was truncated away and replaced with the single-character fallback.
 
 Must be a non-negative integer. Any other value throws a `TypeError`.
 
