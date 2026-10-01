@@ -29,6 +29,11 @@ const reReplacementReservedCharacters = /[\u{0}-\u{1F}"*\/:<>?\\\|]/v; // eslint
 // control characters), and the BOM, so that regular spaces are left untouched.
 const reUnicodeWhitespace = /[\t\n\v\f\r\u{A0}\u{1680}\u{2000}-\u{200A}\u{202F}\u{205F}\u{3000}]+/gv;
 
+// Every grapheme cluster in pure ASCII is a single code unit except CR LF, which
+// forms one two-unit cluster, so a string containing CR must go through the
+// segmenter instead of being sliced.
+const reSliceableAscii = /[\P{ASCII}\r]/v;
+
 let segmenter;
 function getSegmenter() {
 	segmenter ??= new Intl.Segmenter(undefined, {granularity: 'grapheme'});
@@ -148,6 +153,12 @@ export default function filenamify(string, options) {
 function truncateByGraphemeBudget(input, budget) {
 	if (input.length <= budget) {
 		return input;
+	}
+
+	// Slicing is equivalent to segmenting here, and avoids by far the most
+	// expensive code path.
+	if (!reSliceableAscii.test(input)) {
+		return input.slice(0, budget);
 	}
 
 	let count = 0;

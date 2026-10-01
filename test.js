@@ -560,3 +560,39 @@ test('the fallback name is truncated to maxLength too', () => {
 	// An explicitly empty replacement still yields an empty name.
 	assert.equal(filenamify('hello', {maxLength: 0, replacement: ''}), '');
 });
+
+test('ASCII truncation takes a fast path that matches segmentation', () => {
+	// Pure ASCII is sliced directly, since every grapheme cluster there is one
+	// code unit. Check that against an independent walk of the segmenter.
+	const truncateBySegments = (input, budget) => {
+		let count = 0;
+		let output = '';
+		for (const {segment} of new Intl.Segmenter(undefined, {granularity: 'grapheme'}).segment(input)) {
+			const next = count + segment.length;
+			if (next > budget) {
+				break;
+			}
+
+			output += segment;
+			count = next;
+		}
+
+		return output;
+	};
+
+	assert.equal(filenamify('a'.repeat(150), {maxLength: 100}), 'a'.repeat(100));
+	assert.equal(filenamify('a'.repeat(150), {maxLength: 100}), truncateBySegments('a'.repeat(150), 100));
+	assert.equal(filenamify('a'.repeat(150), {maxLength: 7}), 'aaaaaaa');
+	assert.equal(filenamify('a'.repeat(150), {maxLength: 7}), truncateBySegments('a'.repeat(150), 7));
+	assert.equal(filenamify('a'.repeat(150), {maxLength: 0}), '!');
+
+	// Names with an extension, which is where the base/extension split applies.
+	assert.equal(filenamify(`${'a'.repeat(150)}.txt`, {maxLength: 100}), `${'a'.repeat(96)}.txt`);
+	assert.equal(filenamify(`${'a'.repeat(150)}.txt`, {maxLength: 100}), truncateBySegments('a'.repeat(150), 100 - '.txt'.length) + '.txt');
+
+	// A single non-ASCII character anywhere must disable the fast path.
+	assert.equal(filenamify(`😀${'a'.repeat(150)}`, {maxLength: 100}), '😀' + 'a'.repeat(98));
+	assert.equal(filenamify(`😀${'a'.repeat(150)}`, {maxLength: 100}), truncateBySegments(`😀${'a'.repeat(150)}`, 100));
+	assert.equal(filenamify(`${'a'.repeat(150)}😀`, {maxLength: 100}), 'a'.repeat(100));
+	assert.equal(filenamify(`é${'a'.repeat(150)}`, {maxLength: 100}), 'éa'.repeat(1) + 'a'.repeat(98));
+});
