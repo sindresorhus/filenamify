@@ -34,6 +34,8 @@ Convert a string to a valid filename.
 
 Convert the filename in a path to a valid filename and return the augmented path.
 
+The path is not resolved against the current working directory, so a relative path in gives a relative path out.
+
 ```js
 import {filenamifyPath} from 'filenamify';
 

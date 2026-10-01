@@ -427,3 +427,19 @@ test('vertical tab and form feed normalize like other whitespace', () => {
 	assert.equal(filenamify('a\u{B}', {replacement: ' '}), 'a');
 	assert.equal(filenamify('\u{B}', {replacement: ''}), '');
 });
+
+test('filenamifyPath does not resolve against the current working directory', () => {
+	// `path.resolve` made the result depend on process.cwd(), so the same input
+	// produced a different string depending on where the program happened to run.
+	// A relative path in stays relative out, so the result cannot contain the cwd.
+	assert.equal(filenamifyPath('foo:bar'), 'foo!bar');
+	assert.equal(filenamifyPath('foo:bar').startsWith(directoryName), false);
+
+	// A path that names a directory is still sanitized into a filename.
+	assert.equal(filenamifyPath('.'), '!');
+	assert.equal(filenamifyPath('..'), '!');
+	assert.equal(filenamifyPath(''), '!');
+	assert.equal(filenamifyPath('a/b/'), 'a/b');
+	assert.equal(filenamifyPath('a/b/c:1'), 'a/b/c!1');
+	assert.equal(filenamifyPath('/foo:bar'), '/foo!bar');
+});
