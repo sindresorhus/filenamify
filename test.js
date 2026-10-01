@@ -443,3 +443,57 @@ test('filenamifyPath does not resolve against the current working directory', ()
 	assert.equal(filenamifyPath('a/b/c:1'), 'a/b/c!1');
 	assert.equal(filenamifyPath('/foo:bar'), '/foo!bar');
 });
+
+test('maxLength validation', () => {
+	// An invalid maxLength used to be silently ignored, so the caller got back a name
+	// longer than the limit they asked for. Fail loudly instead.
+	assert.throws(() => filenamify('foo', {maxLength: -1}), {message: 'The `maxLength` option must be a non-negative integer'});
+	assert.throws(() => filenamify('foo', {maxLength: -100}), {message: 'The `maxLength` option must be a non-negative integer'});
+	assert.throws(() => filenamify('foo', {maxLength: NaN}), {message: 'The `maxLength` option must be a non-negative integer'});
+	assert.throws(() => filenamify('foo', {maxLength: 2.5}), {message: 'The `maxLength` option must be a non-negative integer'});
+	assert.throws(() => filenamify('foo', {maxLength: Infinity}), {message: 'The `maxLength` option must be a non-negative integer'});
+	assert.throws(() => filenamify('foo', {maxLength: '5'}), {message: 'The `maxLength` option must be a non-negative integer'});
+	assert.throws(() => filenamify('foo', {maxLength: true}), {message: 'The `maxLength` option must be a non-negative integer'});
+
+	// Omitting it (or passing undefined/null, like `replacement`) means the default.
+	assert.equal(filenamify('foo', {maxLength: undefined}), 'foo');
+	assert.equal(filenamify('foo', {maxLength: null}), 'foo');
+	assert.equal(filenamify('foo', {}), 'foo');
+	assert.equal(filenamify('foo'), 'foo');
+
+	// The default still applies to a long name with no maxLength given.
+	assert.equal(filenamify('a'.repeat(200)).length, 100);
+	assert.equal(filenamify('a'.repeat(200), {maxLength: null}).length, 100);
+});
+
+test('replacement must be a string', () => {
+	// A non-string replacement used to either throw an unrelated error
+	// ("replacement is not iterable") or, for arrays, silently act as `''`
+	// and delete the reserved characters instead of replacing them.
+	assert.throws(() => filenamify('a/b', {replacement: 5}), {message: 'The `replacement` option must be of type string'});
+	assert.throws(() => filenamify('a/b', {replacement: true}), {message: 'The `replacement` option must be of type string'});
+	assert.throws(() => filenamify('a/b', {replacement: {}}), {message: 'The `replacement` option must be of type string'});
+	assert.throws(() => filenamify('a/b', {replacement: []}), {message: 'The `replacement` option must be of type string'});
+	assert.throws(() => filenamify('a/b', {replacement: Symbol('x')}), {message: 'The `replacement` option must be of type string'});
+
+	// Omitting it (or passing undefined/null) means the default.
+	assert.equal(filenamify('a/b', {replacement: undefined}), 'a!b');
+	assert.equal(filenamify('a/b', {replacement: null}), 'a!b');
+	assert.equal(filenamify('a/b'), 'a!b');
+
+	// An explicitly empty string is still the way to delete reserved characters.
+	assert.equal(filenamify('a/b', {replacement: ''}), 'ab');
+});
+
+test('options may be omitted or null', () => {
+	// A `options = {}` default parameter does not cover an explicit `null`,
+	// which is a common value to pass through from config or `JSON.parse`.
+	assert.equal(filenamify('a/b'), 'a!b');
+	assert.equal(filenamify('a/b', undefined), 'a!b');
+	assert.equal(filenamify('a/b', null), 'a!b');
+	assert.equal(filenamify('a/b', {}), 'a!b');
+	assert.equal(filenamify('con'), 'con!');
+	assert.equal(filenamify('a/b', null), 'a!b');
+
+	assert.equal(filenamifyPath('foo:bar', null), filenamifyPath('foo:bar'));
+});

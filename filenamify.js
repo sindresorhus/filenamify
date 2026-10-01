@@ -73,12 +73,24 @@ function ensureNonWindowsReservedName(filename, replacement) {
 		: candidate;
 }
 
-export default function filenamify(string, options = {}) {
+export default function filenamify(string, options) {
 	if (typeof string !== 'string') {
 		throw new TypeError('Expected a string');
 	}
 
+	// A default parameter only covers `undefined`, so `null` still needs handling here.
+	options ??= {};
+
 	const replacement = options.replacement ?? '!';
+
+	if (typeof replacement !== 'string') {
+		throw new TypeError('The `replacement` option must be of type string');
+	}
+
+	const allowedLength = options.maxLength ?? MAX_FILENAME_LENGTH;
+	if (!Number.isSafeInteger(allowedLength) || allowedLength < 0) {
+		throw new TypeError('The `maxLength` option must be a non-negative integer');
+	}
 
 	const hasReservedChars = reReplacementReservedCharacters.test(replacement);
 	const hasUnsafeChars = [...replacement].some(char => reUnsafeCharsTest.test(char) && !isZeroWidthJoiner(char));
@@ -118,7 +130,6 @@ export default function filenamify(string, options = {}) {
 	}
 
 	// Truncate before Windows reserved name check (truncation can create reserved names)
-	const allowedLength = typeof options.maxLength === 'number' ? options.maxLength : MAX_FILENAME_LENGTH;
 	string = truncateFilename(string, allowedLength);
 
 	// Strip trailing spaces/periods after truncation (truncation can create them)

@@ -69,6 +69,8 @@ Only the base of the filename is truncated, preserving the extension. If the ext
 
 The result may also exceed `maxLength` when a suffix is needed to avoid a Windows reserved name.
 
+Must be a non-negative integer. Any other value throws a `TypeError`.
+
 Truncation is grapheme-aware and will not split Unicode characters (surrogate pairs or extended grapheme clusters). If the remaining budget (after accounting for the extension) is smaller than a whole grapheme, the base filename may be truncated to an empty string to avoid splitting.
 
 Systems generally allow up to 255 characters, but we default to 100 for usability reasons.
